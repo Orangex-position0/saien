@@ -271,6 +271,15 @@ fn inspect(path: &Path, check_alias: bool) -> Result<Option<fs::Metadata>, Error
     }
 }
 
+pub(crate) fn recheck_target(path: &Path) -> Result<Option<fs::Metadata>, Error> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::validation(path, "target has no parent"))?;
+    let parent = resolve(parent, true)?;
+    require_kind(&parent, true)?;
+    inspect(path, true)
+}
+
 fn require_kind(path: &Path, directory: bool) -> Result<(), Error> {
     match inspect(path, false)? {
         Some(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => Ok(()),

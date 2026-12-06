@@ -1,9 +1,9 @@
-use crate::app::GenerateRequest;
+use crate::app::{FailurePolicy, GenerateRequest};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about = "Preview local file templates")]
+#[command(version, about = "Preview or generate local file templates")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -19,8 +19,8 @@ enum Command {
         dry_run: bool,
         #[arg(long = "set")]
         variables: Vec<String>,
-        #[arg(long, default_value = "ask", value_parser = ["ask", "keep", "clean"])]
-        on_error: String,
+        #[arg(long, default_value = "ask")]
+        on_error: FailurePolicy,
     },
 }
 
@@ -31,12 +31,13 @@ pub(crate) fn request() -> GenerateRequest {
             output,
             dry_run,
             variables,
-            on_error: _,
+            on_error,
         } => GenerateRequest {
             template,
             output,
             dry_run,
             variables,
+            on_error,
         },
     }
 }
