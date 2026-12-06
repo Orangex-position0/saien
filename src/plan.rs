@@ -275,8 +275,7 @@ pub(crate) fn recheck_target(path: &Path) -> Result<Option<fs::Metadata>, Error>
     let parent = path
         .parent()
         .ok_or_else(|| Error::validation(path, "target has no parent"))?;
-    let parent = resolve(parent, true)?;
-    require_kind(&parent, true)?;
+    resolve(parent, true)?;
     inspect(path, true)
 }
 

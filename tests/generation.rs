@@ -172,7 +172,6 @@ fn rejects_unsupported_policies_before_writes_and_does_not_expose_fault_flags() 
     for extra in [
         vec![],
         vec!["--on-error", "ask"],
-        vec!["--on-error", "clean"],
         vec!["--on-error", "keep", "--fault", "write"],
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_saien"))
@@ -223,4 +222,42 @@ fn does_not_copy_executable_permissions_from_source_files() {
             & 0o111,
         0
     );
+}
+
+#[test]
+fn clean_policy_generates_successfully_and_leaves_successful_output_intact() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("template/files")).unwrap();
+    fs::write(
+        root.join("template/template.toml"),
+        "schema_version=1\nname='example'",
+    )
+    .unwrap();
+    fs::write(root.join("template/files/a.txt"), "created").unwrap();
+    let args = [
+        "generate",
+        "template",
+        "--output",
+        "out",
+        "--on-error",
+        "clean",
+    ];
+    let result = Command::new(env!("CARGO_BIN_EXE_saien"))
+        .current_dir(&root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty());
+    assert_eq!(fs::read(root.join("out/a.txt")).unwrap(), b"created");
+    let result = Command::new(env!("CARGO_BIN_EXE_saien"))
+        .current_dir(&root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("Cleanup"));
+    assert_eq!(fs::read(root.join("out/a.txt")).unwrap(), b"created");
 }

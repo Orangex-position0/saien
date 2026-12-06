@@ -1,3 +1,6 @@
+mod cleanup;
+pub(crate) use cleanup::{CleanupKind, CleanupReport, CleanupStatus, clean};
+
 use crate::{
     error::Error,
     plan::{self, GenerationPlan},
@@ -329,5 +332,44 @@ mod tests {
         assert!(failure.record.entries.is_empty());
         assert_eq!(fs::read_dir(root.join("external")).unwrap().count(), 1);
         assert_eq!(fs::read(root.join("external/original")).unwrap(), b"keep");
+    }
+}
+
+#[cfg(test)]
+mod cleanup_tests {
+    use super::*;
+
+    #[test]
+    fn cleans_complete_and_partial_files_and_new_parents_but_preserves_originals() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("original")).unwrap();
+        fs::write(root.join("original/keep"), "original").unwrap();
+        let plan = GenerationPlan {
+            output: root.join("original/new/output"),
+            directories: vec![root.join("original/new"), root.join("original/new/output")],
+            files: vec![
+                crate::plan::PlannedFile {
+                    relative: "a".into(),
+                    bytes: b"first".to_vec(),
+                },
+                crate::plan::PlannedFile {
+                    relative: "b".into(),
+                    bytes: b"second".to_vec(),
+                },
+            ],
+        };
+        let failure =
+            execute_with_fault(plan, Fault::PartialFile { index: 1, bytes: 3 }).unwrap_err();
+        let report = clean(&failure.record);
+        assert_eq!(report.entries.len(), 4);
+        assert!(
+            report
+                .entries
+                .iter()
+                .all(|entry| matches!(entry.status, CleanupStatus::Removed { .. }))
+        );
+        assert!(!root.join("original/new").exists());
+        assert_eq!(fs::read(root.join("original/keep")).unwrap(), b"original");
     }
 }

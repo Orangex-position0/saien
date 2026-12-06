@@ -52,6 +52,65 @@ pub(crate) fn retained(
         .map_err(|e| Error::io("write diagnostics", Path::new("<stderr>"), e))
 }
 
+pub(crate) fn cleaned(
+    failure: &crate::execution::ExecutionFailure,
+    report: &crate::execution::CleanupReport,
+    writer: &mut impl Write,
+) -> Result<(), Error> {
+    use crate::execution::{CleanupKind, CleanupStatus};
+    let mut text = format!("error: {}\nCleanup results\n\n", failure.error);
+    let (mut removed, mut retained, mut failed, mut absent) = (0, 0, 0, 0);
+    for entry in &report.entries {
+        let (kind, unfinished) = match entry.kind {
+            CleanupKind::Directory => ("DIR", ""),
+            CleanupKind::File { unfinished } => {
+                ("FILE", if unfinished { " [unfinished file]" } else { "" })
+            }
+        };
+        let (label, reason) = match &entry.status {
+            CleanupStatus::Removed { already_absent } => {
+                if *already_absent {
+                    absent += 1;
+                    ("ALREADY ABSENT", String::new())
+                } else {
+                    removed += 1;
+                    ("REMOVED", String::new())
+                }
+            }
+            CleanupStatus::Retained(reason) => {
+                retained += 1;
+                ("RETAINED", format!(": {reason}"))
+            }
+            CleanupStatus::DeletionFailed(error) => {
+                failed += 1;
+                ("DELETE FAILED", format!(": {error}"))
+            }
+        };
+        text.push_str(&format!(
+            "{label} {kind} {}{unfinished}{reason}\n",
+            entry.path.display()
+        ));
+    }
+    text.push_str(&format!(
+        "\nCleanup: {removed} removed, {retained} retained, {failed} deletion-failed\n"
+    ));
+    if absent > 0 {
+        text.push_str(&format!("Already absent: {absent} (not removed by this invocation; no remaining content at these paths)\n"));
+    }
+    if retained == 0 && failed == 0 {
+        text.push_str(
+            "All content created by this invocation has been cleaned. Generation failed.\n",
+        );
+    } else {
+        text.push_str(
+            "Cleanup incomplete; remaining locations are listed above. Generation failed.\n",
+        );
+    }
+    writer
+        .write_all(text.as_bytes())
+        .map_err(|e| Error::io("write diagnostics", Path::new("<stderr>"), e))
+}
+
 fn creation_list(record: &crate::execution::ExecutionRecord, title: &str, summary: &str) -> String {
     use crate::execution::{CreatedKind, WriteState};
     let mut text = format!("{title}\n\n");

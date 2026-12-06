@@ -1,6 +1,6 @@
 use crate::{
     error::Error,
-    execution::{self, ExecutionFailure, ExecutionRecord},
+    execution::{self, CleanupReport, ExecutionFailure, ExecutionRecord},
     plan::{self, GenerationPlan},
 };
 use std::{path::PathBuf, str::FromStr};
@@ -40,14 +40,28 @@ pub(crate) enum Outcome {
 #[derive(Debug)]
 pub(crate) enum Failure {
     BeforeExecution(Error),
-    DuringExecution(ExecutionFailure),
+    DuringExecution {
+        failure: ExecutionFailure,
+        cleanup: Option<CleanupReport>,
+    },
 }
 
 pub(crate) fn run(request: GenerateRequest) -> Result<Outcome, Failure> {
-    if !request.dry_run && request.on_error != FailurePolicy::Keep {
+    run_inner(
+        request,
+        #[cfg(test)]
+        None,
+    )
+}
+
+fn run_inner(
+    request: GenerateRequest,
+    #[cfg(test)] fault: Option<execution::Fault>,
+) -> Result<Outcome, Failure> {
+    if !request.dry_run && request.on_error == FailurePolicy::Ask {
         return Err(Failure::BeforeExecution(Error::validation(
             &request.output,
-            "this failure policy is not supported yet; formal generation requires --on-error keep",
+            "this failure policy is not supported yet; formal generation requires --on-error keep or clean",
         )));
     }
     let plan = plan::build(&request.template, &request.output, &request.variables)
@@ -55,8 +69,111 @@ pub(crate) fn run(request: GenerateRequest) -> Result<Outcome, Failure> {
     if request.dry_run {
         Ok(Outcome::Preview(plan))
     } else {
-        execution::execute(plan)
-            .map(Outcome::Generated)
-            .map_err(Failure::DuringExecution)
+        #[cfg(test)]
+        let result = match fault {
+            Some(fault) => execution::execute_with_fault(plan, fault),
+            None => execution::execute(plan),
+        };
+        #[cfg(not(test))]
+        let result = execution::execute(plan);
+        result.map(Outcome::Generated).map_err(|failure| {
+            let cleanup = if request.on_error == FailurePolicy::Clean {
+                Some(execution::clean(&failure.record))
+            } else {
+                None
+            };
+            Failure::DuringExecution { failure, cleanup }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn clean_failure_keeps_original_error_reports_all_removed_and_stays_failed() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("template/files")).unwrap();
+        fs::write(
+            root.join("template/template.toml"),
+            "schema_version=1\nname='example'",
+        )
+        .unwrap();
+        fs::write(root.join("template/files/a"), b"abcdef").unwrap();
+        fs::write(root.join("template/files/b"), b"abcdef").unwrap();
+        for policy in [FailurePolicy::Clean, FailurePolicy::Keep] {
+            let output = root.join(if policy == FailurePolicy::Clean {
+                "clean"
+            } else {
+                "keep"
+            });
+            let result = run_inner(
+                GenerateRequest {
+                    template: root.join("template"),
+                    output: output.clone(),
+                    dry_run: false,
+                    variables: vec![],
+                    on_error: policy,
+                },
+                Some(execution::Fault::PartialFile { index: 1, bytes: 3 }),
+            );
+            let Err(Failure::DuringExecution { failure, cleanup }) = result else {
+                panic!("generation must still fail")
+            };
+            assert_eq!(failure.error.exit_code(), 1);
+            assert_eq!(failure.record.entries.len(), 3);
+            let mut sink = Vec::new();
+            if policy == FailurePolicy::Clean {
+                let report = cleanup.unwrap();
+                crate::terminal::cleaned(&failure, &report, &mut sink).unwrap();
+                assert!(!output.exists());
+                let text = String::from_utf8(sink).unwrap();
+                assert!(text.contains("injected partial write failure"), "{text}");
+                assert!(
+                    text.contains("Cleanup: 3 removed, 0 retained, 0 deletion-failed"),
+                    "{text}"
+                );
+                assert!(text.contains("All content created by this invocation has been cleaned. Generation failed."), "{text}");
+            } else {
+                assert!(cleanup.is_none());
+                assert_eq!(fs::read(output.join("a")).unwrap(), b"abcdef");
+                assert_eq!(fs::read(output.join("b")).unwrap(), b"abc");
+            }
+        }
+    }
+
+    #[test]
+    fn preview_and_prewrite_errors_do_not_execute_or_clean() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("template/files")).unwrap();
+        fs::write(
+            root.join("template/template.toml"),
+            "schema_version=1\nname='example'",
+        )
+        .unwrap();
+        fs::write(root.join("template/files/a"), b"abcdef").unwrap();
+        let request = |dry_run| GenerateRequest {
+            template: root.join("template"),
+            output: root.join("out"),
+            dry_run,
+            variables: vec![],
+            on_error: FailurePolicy::Clean,
+        };
+        assert!(matches!(
+            run_inner(request(true), Some(execution::Fault::CreatedFile(0))),
+            Ok(Outcome::Preview(_))
+        ));
+        assert!(!root.join("out").exists());
+        fs::create_dir(root.join("out")).unwrap();
+        fs::write(root.join("out/a"), b"original").unwrap();
+        assert!(matches!(
+            run_inner(request(false), Some(execution::Fault::CreatedFile(0))),
+            Err(Failure::BeforeExecution(_))
+        ));
+        assert_eq!(fs::read(root.join("out/a")).unwrap(), b"original");
     }
 }
