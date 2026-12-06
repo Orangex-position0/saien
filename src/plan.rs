@@ -17,7 +17,11 @@ pub(crate) struct GenerationPlan {
     pub(crate) files: Vec<PlannedFile>,
 }
 
-pub(crate) fn build(template_path: &Path, output: &Path) -> Result<GenerationPlan, Error> {
+pub(crate) fn build(
+    template_path: &Path,
+    output: &Path,
+    inputs: &[String],
+) -> Result<GenerationPlan, Error> {
     let template_path = resolve(template_path, false)?;
     let output = resolve(output, true)?;
     require_kind(&template_path, true)?;
@@ -33,7 +37,7 @@ pub(crate) fn build(template_path: &Path, output: &Path) -> Result<GenerationPla
     }
     let descriptor = template_path.join("template.toml");
     require_kind(&descriptor, false)?;
-    template::load_literal(&descriptor)?;
+    let variables = template::load(&descriptor, inputs)?;
     let source = template_path.join("files");
     require_kind(&source, true)?;
     let mut plan = GenerationPlan {
@@ -50,6 +54,7 @@ pub(crate) fn build(template_path: &Path, output: &Path) -> Result<GenerationPla
         &mut plan,
         &mut destinations,
         &mut directories,
+        &variables,
     )?;
     plan.directories = directories.into_iter().collect();
     plan.directories.sort_by(|a, b| {
@@ -69,6 +74,7 @@ fn walk(
     plan: &mut GenerationPlan,
     destinations: &mut BTreeMap<Vec<String>, PathBuf>,
     directories: &mut BTreeSet<PathBuf>,
+    variables: &template::Variables,
 ) -> Result<(), Error> {
     for entry in fs::read_dir(source).map_err(|e| Error::io("read directory", source, e))? {
         let entry = entry.map_err(|e| Error::io("read entry", source, e))?;
@@ -87,12 +93,14 @@ fn walk(
             ));
         }
         let is_text = kind.is_file() && name.ends_with(".tmpl");
+        let rendered = variables.render_name(name, &path)?;
         let name = if is_text {
-            name.strip_suffix(".tmpl").expect("text marker checked")
+            rendered
+                .strip_suffix(".tmpl")
+                .expect("literal suffix retained")
         } else {
-            name
+            &rendered
         };
-        template::validate_literal_name(name, &path)?;
         validate_name(name, &path)?;
         let relative = relative.join(name);
         let target = plan.output.join(&relative);
@@ -119,15 +127,17 @@ fn walk(
             } else {
                 directories.insert(target);
             }
-            walk(&path, &relative, plan, destinations, directories)?;
+            walk(&path, &relative, plan, destinations, directories, variables)?;
         } else {
             if metadata.is_some() {
                 return Err(Error::validation(&target, "target already exists"));
             }
             let bytes = fs::read(&path).map_err(|e| Error::io("read file", &path, e))?;
-            if is_text {
-                template::validate_literal_text(&bytes, &path)?;
-            }
+            let bytes = if is_text {
+                variables.render_text(&bytes, &path)?
+            } else {
+                bytes
+            };
             plan.files.push(PlannedFile { relative, bytes });
         }
     }
@@ -311,7 +321,7 @@ mod tests {
         .unwrap();
         fs::write(root.join("template/files/raw.bin"), [0, 255, 13, 10]).unwrap();
         fs::write(root.join("template/files/text.txt.tmpl"), "中文\r\nline\n").unwrap();
-        let plan = build(&root.join("template"), &root.join("out")).unwrap();
+        let plan = build(&root.join("template"), &root.join("out"), &[]).unwrap();
         assert_eq!(plan.files[0].relative.to_str(), Some("raw.bin"));
         assert_eq!(plan.files[0].bytes, [0, 255, 13, 10]);
         assert_eq!(plan.files[1].relative.to_str(), Some("text.txt"));
@@ -322,6 +332,42 @@ mod tests {
         )
         .unwrap();
         assert_eq!(plan.files[1].bytes, "中文\r\nline\n".as_bytes());
+        assert!(!root.join("out").exists());
+    }
+
+    #[test]
+    fn plan_stores_rendered_bytes_while_retaining_raw_resources() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("template/files/{{name}}.tmpl")).unwrap();
+        fs::write(root.join("template/template.toml"), "schema_version=1\nname='example'\n[variables.name]\ndescription='Name'\ndefault='order'\n[variables.title]\ndescription='Title'\n").unwrap();
+        fs::write(
+            root.join("template/files/{{name}}.tmpl/{{name}}.txt.tmpl"),
+            "{{title}}\r\n\\{{ vue }}\n",
+        )
+        .unwrap();
+        fs::write(root.join("template/files/{{name}}.bin"), [0, 255, 13, 10]).unwrap();
+        let plan = build(
+            &root.join("template"),
+            &root.join("out"),
+            &["title=中文\r\n= {{missing}}".to_owned()],
+        )
+        .unwrap();
+        let raw = plan
+            .files
+            .iter()
+            .find(|f| f.relative == std::path::Path::new("order.bin"))
+            .unwrap();
+        assert_eq!(raw.bytes, [0, 255, 13, 10]);
+        let text = plan
+            .files
+            .iter()
+            .find(|f| f.relative == std::path::Path::new("order.tmpl").join("order.txt"))
+            .unwrap();
+        assert_eq!(
+            text.bytes,
+            "中文\r\n= {{missing}}\r\n{{ vue }}\n".as_bytes()
+        );
         assert!(!root.join("out").exists());
     }
 }

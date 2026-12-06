@@ -18,11 +18,5 @@ pub(crate) fn preview(request: GenerateRequest) -> Result<GenerationPlan, Error>
             "formal generation is not supported in this slice; use --dry-run",
         ));
     }
-    if !request.variables.is_empty() {
-        return Err(Error::validation(
-            &request.template,
-            "variables are not supported in this slice",
-        ));
-    }
-    plan::build(&request.template, &request.output)
+    plan::build(&request.template, &request.output, &request.variables)
 }

@@ -1,7 +1,7 @@
 use std::{fs, process::Command};
 
 #[test]
-fn rejects_invalid_or_variable_dependent_descriptors_before_writes() {
+fn rejects_invalid_descriptors_and_missing_values_before_writes() {
     for descriptor in [
         "name='example'",
         "schema_version=2\nname='example'",
@@ -51,31 +51,18 @@ fn distinguishes_read_failures_from_validation_errors() {
 }
 
 #[test]
-fn explicitly_rejects_generation_and_variable_arguments() {
+fn explicitly_rejects_formal_generation_without_writes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    for args in [
-        vec!["generate", "missing", "--output", "out"],
-        vec![
-            "generate",
-            "missing",
-            "--output",
-            "out",
-            "--dry-run",
-            "--set",
-            "name=order",
-        ],
-    ] {
-        let result = Command::new(env!("CARGO_BIN_EXE_saien"))
-            .current_dir(&root)
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(result.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&result.stderr).contains("not supported"));
-        assert!(result.stdout.is_empty());
-        assert!(!root.join("out").exists());
-    }
+    let result = Command::new(env!("CARGO_BIN_EXE_saien"))
+        .current_dir(&root)
+        .args(["generate", "missing", "--output", "out"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("not supported"));
+    assert!(result.stdout.is_empty());
+    assert!(!root.join("out").exists());
 }
 
 #[test]
