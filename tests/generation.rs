@@ -166,12 +166,11 @@ fn repeat_generation_fails_before_creating_any_other_new_entry() {
 }
 
 #[test]
-fn rejects_unsupported_policies_before_writes_and_does_not_expose_fault_flags() {
+fn rejects_unknown_policies_and_does_not_expose_fault_flags() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     for extra in [
-        vec![],
-        vec!["--on-error", "ask"],
+        vec!["--on-error", "unknown"],
         vec!["--on-error", "keep", "--fault", "write"],
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_saien"))
@@ -260,4 +259,94 @@ fn clean_policy_generates_successfully_and_leaves_successful_output_intact() {
     assert!(result.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&result.stderr).contains("Cleanup"));
     assert_eq!(fs::read(root.join("out/a.txt")).unwrap(), b"created");
+}
+
+#[test]
+fn default_and_explicit_ask_allow_success_without_a_terminal_or_input() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("template/files")).unwrap();
+    fs::write(
+        root.join("template/template.toml"),
+        "schema_version=1\nname='example'",
+    )
+    .unwrap();
+    fs::write(root.join("template/files/a"), b"abcdef").unwrap();
+    for (name, extra) in [("default", vec![]), ("explicit", vec!["--on-error", "ask"])] {
+        let result = Command::new(env!("CARGO_BIN_EXE_saien"))
+            .current_dir(&root)
+            .stdin(std::process::Stdio::null())
+            .args(["generate", "template", "--output", name])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(result.stderr.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("Created: 1 directories, 1 files")
+        );
+        assert_eq!(fs::read(root.join(name).join("a")).unwrap(), b"abcdef");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn noninteractive_ask_keeps_partial_writes_without_reading_open_input() {
+    use std::{
+        io::Write,
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("template/files")).unwrap();
+    fs::write(
+        root.join("template/template.toml"),
+        "schema_version=1\nname='example'",
+    )
+    .unwrap();
+    fs::write(root.join("template/files/a"), vec![b'x'; 8192]).unwrap();
+    for (name, extra) in [("default", vec![]), ("explicit", vec!["--on-error", "ask"])] {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "trap '' XFSZ; ulimit -f 1; exec \"$@\"", "saien-test"])
+            .arg(env!("CARGO_BIN_EXE_saien"))
+            .args(["generate", "template", "--output", name])
+            .args(extra)
+            .current_dir(&root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(b"clean\n").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("noninteractive ask waited for input");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let result = child.wait_with_output().unwrap();
+        drop(input);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("No usable interactive terminal"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("write file"), "{stderr}");
+        assert!(stderr.contains("unfinished"), "{stderr}");
+        assert!(!stderr.contains("Keep or clean"), "{stderr}");
+        assert!(!stderr.contains("Cleanup results"), "{stderr}");
+        let partial = fs::read(root.join(name).join("a")).unwrap();
+        assert!(!partial.is_empty() && partial.len() < 8192);
+        assert!(partial.iter().all(|&byte| byte == b'x'));
+    }
 }

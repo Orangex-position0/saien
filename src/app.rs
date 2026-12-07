@@ -46,9 +46,21 @@ pub(crate) enum Failure {
     },
 }
 
-pub(crate) fn run(request: GenerateRequest) -> Result<Outcome, Failure> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Choice {
+    Keep,
+    Clean,
+    Cancelled,
+    Unavailable,
+}
+
+pub(crate) fn run(
+    request: GenerateRequest,
+    select: impl FnMut(&ExecutionFailure) -> Choice,
+) -> Result<Outcome, Failure> {
     run_inner(
         request,
+        select,
         #[cfg(test)]
         None,
     )
@@ -56,14 +68,9 @@ pub(crate) fn run(request: GenerateRequest) -> Result<Outcome, Failure> {
 
 fn run_inner(
     request: GenerateRequest,
+    mut select: impl FnMut(&ExecutionFailure) -> Choice,
     #[cfg(test)] fault: Option<execution::Fault>,
 ) -> Result<Outcome, Failure> {
-    if !request.dry_run && request.on_error == FailurePolicy::Ask {
-        return Err(Failure::BeforeExecution(Error::validation(
-            &request.output,
-            "this failure policy is not supported yet; formal generation requires --on-error keep or clean",
-        )));
-    }
     let plan = plan::build(&request.template, &request.output, &request.variables)
         .map_err(Failure::BeforeExecution)?;
     if request.dry_run {
@@ -77,10 +84,14 @@ fn run_inner(
         #[cfg(not(test))]
         let result = execution::execute(plan);
         result.map(Outcome::Generated).map_err(|failure| {
-            let cleanup = if request.on_error == FailurePolicy::Clean {
-                Some(execution::clean(&failure.record))
-            } else {
-                None
+            let choice = match request.on_error {
+                FailurePolicy::Ask => select(&failure),
+                FailurePolicy::Keep => Choice::Keep,
+                FailurePolicy::Clean => Choice::Clean,
+            };
+            let cleanup = match choice {
+                Choice::Clean => Some(execution::clean(&failure.record)),
+                Choice::Keep | Choice::Cancelled | Choice::Unavailable => None,
             };
             Failure::DuringExecution { failure, cleanup }
         })
@@ -118,6 +129,7 @@ mod tests {
                     variables: vec![],
                     on_error: policy,
                 },
+                |_| panic!("explicit policy must not ask"),
                 Some(execution::Fault::PartialFile { index: 1, bytes: 3 }),
             );
             let Err(Failure::DuringExecution { failure, cleanup }) = result else {
@@ -164,16 +176,118 @@ mod tests {
             on_error: FailurePolicy::Clean,
         };
         assert!(matches!(
-            run_inner(request(true), Some(execution::Fault::CreatedFile(0))),
+            run_inner(
+                request(true),
+                |_| panic!("preview must not ask"),
+                Some(execution::Fault::CreatedFile(0))
+            ),
             Ok(Outcome::Preview(_))
         ));
         assert!(!root.join("out").exists());
         fs::create_dir(root.join("out")).unwrap();
         fs::write(root.join("out/a"), b"original").unwrap();
         assert!(matches!(
-            run_inner(request(false), Some(execution::Fault::CreatedFile(0))),
+            run_inner(
+                request(false),
+                |_| panic!("validation must not ask"),
+                Some(execution::Fault::CreatedFile(0))
+            ),
             Err(Failure::BeforeExecution(_))
         ));
         assert_eq!(fs::read(root.join("out/a")).unwrap(), b"original");
+    }
+    #[test]
+    fn ask_interprets_each_choice_and_keeps_original_failure_context() {
+        for choice in [
+            Choice::Keep,
+            Choice::Clean,
+            Choice::Cancelled,
+            Choice::Unavailable,
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            fs::create_dir_all(root.join("template/files")).unwrap();
+            fs::write(
+                root.join("template/template.toml"),
+                "schema_version=1\nname='example'",
+            )
+            .unwrap();
+            fs::write(root.join("template/files/a"), b"abcdef").unwrap();
+            let mut calls = 0;
+            let result = run_inner(
+                GenerateRequest {
+                    template: root.join("template"),
+                    output: root.join("out"),
+                    dry_run: false,
+                    variables: vec![],
+                    on_error: FailurePolicy::Ask,
+                },
+                |context| {
+                    calls += 1;
+                    assert!(
+                        context
+                            .error
+                            .to_string()
+                            .contains("injected partial write failure")
+                    );
+                    assert_eq!(context.record.entries.len(), 2);
+                    assert_eq!(fs::read(root.join("out/a")).unwrap(), b"abc");
+                    choice
+                },
+                Some(execution::Fault::PartialFile { index: 0, bytes: 3 }),
+            );
+            let Err(Failure::DuringExecution { failure, cleanup }) = result else {
+                panic!("generation must remain failed")
+            };
+            assert_eq!(calls, 1);
+            assert_eq!(failure.error.exit_code(), 1);
+            assert_eq!(failure.record.entries.len(), 2);
+            assert_eq!(cleanup.is_some(), choice == Choice::Clean);
+            if choice == Choice::Clean {
+                assert!(!root.join("out").exists());
+            } else {
+                assert_eq!(fs::read(root.join("out/a")).unwrap(), b"abc");
+            }
+        }
+    }
+
+    #[test]
+    fn successful_preview_and_invalid_requests_never_ask_for_any_policy() {
+        for policy in [
+            FailurePolicy::Ask,
+            FailurePolicy::Keep,
+            FailurePolicy::Clean,
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            fs::create_dir_all(root.join("template/files")).unwrap();
+            fs::write(
+                root.join("template/template.toml"),
+                "schema_version=1\nname='example'",
+            )
+            .unwrap();
+            fs::write(root.join("template/files/a"), b"abcdef").unwrap();
+            let request = |dry_run| GenerateRequest {
+                template: root.join("template"),
+                output: root.join("out"),
+                dry_run,
+                variables: vec![],
+                on_error: policy,
+            };
+            assert!(matches!(
+                run(request(true), |_| panic!("preview must not ask")),
+                Ok(Outcome::Preview(_))
+            ));
+            assert!(!root.join("out").exists());
+            assert!(matches!(
+                run(request(false), |_| panic!("success must not ask")),
+                Ok(Outcome::Generated(_))
+            ));
+            assert!(matches!(
+                run(request(false), |_| panic!("conflict must not ask")),
+                Err(Failure::BeforeExecution(_))
+            ));
+            assert_eq!(fs::read(root.join("out/a")).unwrap(), b"abcdef");
+        }
     }
 }

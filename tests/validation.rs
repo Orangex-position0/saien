@@ -51,7 +51,7 @@ fn distinguishes_read_failures_from_validation_errors() {
 }
 
 #[test]
-fn explicitly_rejects_formal_generation_without_writes() {
+fn default_policy_reports_missing_template_without_writes_or_prompt() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_saien"))
@@ -59,8 +59,9 @@ fn explicitly_rejects_formal_generation_without_writes() {
         .args(["generate", "missing", "--output", "out"])
         .output()
         .unwrap();
-    assert_eq!(result.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("not supported"));
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("missing"));
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("Keep or clean"));
     assert!(result.stdout.is_empty());
     assert!(!root.join("out").exists());
 }
