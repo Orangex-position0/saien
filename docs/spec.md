@@ -1,6 +1,6 @@
 # Saien 模板生成器 Spec
 
-状态：首版产品需求与范围已确认。任务 01–05 已实现模板预览、变量和文本渲染、正式生成，以及 ask/keep/clean 失败策略；交互选择、非交互保留和受限清理均已接通。第 4 节的发布等细节不视为已批准实现。
+状态：首版产品需求与范围已确认。任务 01–05 已实现模板预览、变量和文本渲染、正式生成，以及 ask/keep/clean 失败策略；交互选择、非交互保留和受限清理均已接通。任务 06 已提供 Ta 模板、文档和 macOS 验收，Windows/Linux 运行验收仍待完成。第 4 节的发布等细节不视为已批准实现。
 
 ## 1. 定位与目标
 
@@ -341,6 +341,6 @@ default = "业务模块"
 ## 5. 文档与后续工作
 
 - 本文件作为首版产品需求基线，后续范围变化应明确记录。
-- `docs/template-reference.md` 保留为实际模板示例文档，模板格式细节确认后补充 Ta 示例。
-- 技术设计见 `docs/architecture.md`，任务规则见 `docs/agents/issue-tracker.md`。已批准的 6 个端到端任务存放在 `.scratch/saien-mvp/issues/`，按阻塞关系逐项实施。任务 01–05 已完成；Ta 模板验收尚未实施。
+- `docs/template-reference.md` 记录实际 Ta 模块和功能模板的使用、分享及手工接入步骤。
+- 技术设计见 `docs/architecture.md`，任务规则见 `docs/agents/issue-tracker.md`。已批准的 6 个端到端任务存放在 `.scratch/saien-mvp/issues/`，按阻塞关系逐项实施。任务 01–05 已完成；任务 06 的模板与本机验收已落地，Windows/Linux 运行结果待 CI。
 - 需求确认不自动授权全部任务实施；按用户逐项指令推进。任务 01–05 已获授权并完成，后续任务须另行发起；每项实现执行 Rust 格式检查、Clippy 和相关测试。

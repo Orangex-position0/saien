@@ -1,0 +1,7 @@
+import { Vue, store, taMixins, checkLogin } from '@common/js/public-ant-modules'
+import router from './router/index.js'
+
+checkLogin(() => {
+  const page = new Vue({ router, store, mixins: [taMixins] })
+  page.$mount('#app')
+})

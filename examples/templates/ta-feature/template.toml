@@ -1,0 +1,13 @@
+schema_version = 1
+name = "ta-feature"
+description = "为已有 Ta 模块添加功能页面和功能路由，不修改模块路由聚合"
+
+[variables.module_name]
+description = "已有模块目录及路由名称前缀"
+
+[variables.feature_name]
+description = "新增功能目录及路由路径"
+
+[variables.feature_title]
+description = "新增功能标题"
+default = "业务功能"

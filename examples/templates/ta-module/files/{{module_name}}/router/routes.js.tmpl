@@ -1,0 +1,9 @@
+import routesContainer from '@common/components/routesContainer.vue'
+import initialFeatureRoutes from '../modulePart/{{feature_name}}/routes.js'
+
+// 新增功能后，在此导入并展开对应的功能路由。
+export default [{
+  path: '/',
+  component: routesContainer,
+  children: [...initialFeatureRoutes]
+}]

@@ -1,0 +1,18 @@
+schema_version = 1
+name = "ta-module"
+description = "生成 Ta 模块入口、模块路由与初始功能"
+
+[variables.module_name]
+description = "模块目录、入口文件名及路由名称前缀"
+
+[variables.module_title]
+description = "模块 HTML 标题"
+default = "业务模块"
+
+[variables.feature_name]
+description = "初始功能目录及路由路径"
+default = "overview"
+
+[variables.feature_title]
+description = "初始功能标题"
+default = "概览"
