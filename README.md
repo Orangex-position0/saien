@@ -132,7 +132,7 @@ cargo test --locked
 
 CI uses `cargo nextest run --locked` to run the behavior tests and also checks a locked release build and dependency audit.
 
-Further documentation: [product specification (Chinese)](docs/spec.md) and [architecture (Chinese)](docs/architecture.md).
+Further documentation: [changelog](CHANGELOG.md), [product specification (Chinese)](docs/spec.md), and [architecture (Chinese)](docs/architecture.md).
 
 ## License
 
