@@ -4,7 +4,7 @@ A cross-platform CLI for generating files and directories from customizable loca
 
 For developers and teams who repeatedly create the same project structure: define it once, supply values, preview the result, and generate new files. Templates can live alongside your project or be shared as folders.
 
-**Status:** MVP. Install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux. License selection is pending.
+**Status:** MVP. Install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux.
 
 ## Install from source
 
@@ -136,4 +136,4 @@ Further documentation: [product specification (Chinese)](docs/spec.md) and [arch
 
 ## License
 
-A license has not been selected yet. Adding a `LICENSE` file is required before the first release.
+Licensed under the [Apache License, Version 2.0](LICENSE).
