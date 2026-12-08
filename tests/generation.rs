@@ -297,6 +297,12 @@ fn noninteractive_ask_keeps_partial_writes_without_reading_open_input() {
         process::Stdio,
         time::{Duration, Instant},
     };
+    fn offer_clean(input: &mut impl Write) {
+        // 子进程可以先退出；管道关闭不代替下方的退出码与文件检查。
+        if let Err(error) = input.write_all(b"clean\n") {
+            assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
+        }
+    }
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     fs::create_dir_all(root.join("template/files")).unwrap();
@@ -306,7 +312,12 @@ fn noninteractive_ask_keeps_partial_writes_without_reading_open_input() {
     )
     .unwrap();
     fs::write(root.join("template/files/a"), vec![b'x'; 8192]).unwrap();
-    for (name, extra) in [("default", vec![]), ("explicit", vec!["--on-error", "ask"])] {
+    for (name, extra, delayed_input) in [
+        ("default", vec![], false),
+        ("explicit", vec!["--on-error", "ask"], false),
+        ("delayed", vec![], true),
+        ("explicit-delayed", vec!["--on-error", "ask"], true),
+    ] {
         let mut child = Command::new("/bin/sh")
             .args(["-c", "trap '' XFSZ; ulimit -f 1; exec \"$@\"", "saien-test"])
             .arg(env!("CARGO_BIN_EXE_saien"))
@@ -319,7 +330,9 @@ fn noninteractive_ask_keeps_partial_writes_without_reading_open_input() {
             .spawn()
             .unwrap();
         let mut input = child.stdin.take().unwrap();
-        input.write_all(b"clean\n").unwrap();
+        if !delayed_input {
+            offer_clean(&mut input);
+        }
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             if child.try_wait().unwrap().is_some() {
@@ -331,6 +344,9 @@ fn noninteractive_ask_keeps_partial_writes_without_reading_open_input() {
                 panic!("noninteractive ask waited for input");
             }
             std::thread::sleep(Duration::from_millis(10));
+        }
+        if delayed_input {
+            offer_clean(&mut input);
         }
         let result = child.wait_with_output().unwrap();
         drop(input);

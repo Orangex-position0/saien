@@ -67,3 +67,10 @@ The table maps all A1–A84 cases to behavioral evidence. A platform-specific pa
 - The first CI run exposed Windows checkout CRLF versus rustfmt's Unix newline policy. Reproduced the failure with `core.autocrlf=true`; `6ecdd47` adds `*.rs text eol=lf` in `.gitattributes`. The same checkout then passed rustfmt, and the existing CI format gate remains the regression guard.
 - [CI run 47983128429](https://github.com/Orangex-position0/saien/actions/runs/47983128429) passed on commit `6ecdd47d5ef6c8096f5a447f915cfa306f7d7f64`: Windows 63/63 tests, macOS 70/70, Linux 71/71, zero skipped tests on each compiled platform suite. Format, warnings-denied Clippy, locked Nextest and locked release builds passed on all three systems; cargo audit passed independently.
 - Different totals reflect the documented platform-specific cfg tests. Windows reserved names/surrogates and Linux raw source-name behavior are now exercised. Previous pending statements above are historical; A66 and the final unchecked criterion are now satisfied. No release or deployment was created.
+
+
+### 2026-12-08 — Noninteractive CLI test scheduling regression
+
+- The follow-up [CI run 47989427196](https://github.com/Orangex-position0/saien/actions/runs/47989427196) exposed a Linux test race: the CLI could exit before its parent test wrote `clean` to stdin, causing the test's write unwrap to fail with BrokenPipe.
+- Added deterministic default/explicit-ask cases that keep stdin open, wait for the child to exit, then write. The previous unwrap failed locally with BrokenPipe (red). The write helper now accepts only BrokenPipe; other write errors fail. Timeout, exit 1, stderr-only diagnostics, no cleanup and exact partial-content assertions remain enforced (green).
+- Independent Standards and Spec re-reviews found no issues. The added post-exit schedule directly guards the previously untested ordering, and the same complete three-OS matrix remains required after this fix.
