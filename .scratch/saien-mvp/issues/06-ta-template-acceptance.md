@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-**Execution:** implementation-complete; cross-platform-acceptance-pending
+**Execution:** completed
 
 ## Acceptance criteria
 
@@ -14,7 +14,7 @@
 - [x] The module example produces matching HTML and JavaScript entries, module routing and an initial feature; the feature example adds Vue and route files inside an existing module without replacing prior content.
 - [x] Generated entry references and route imports agree with the produced names and structure. Document manual route aggregation, build-entry registration and menu setup; do not claim automatic integration.
 - [x] Explain template sharing, required values, defaults, preview, generation, conflict behavior, failure choices and limitations. Reuse the existing template reference documentation as the example destination.
-- [ ] Run complete CLI and filesystem acceptance checks on Windows, macOS and Linux, including Chinese names, ASCII aliases, deterministic preview, byte and newline preservation, no-overwrite behavior and applicable failure policies.
+- [x] Run complete CLI and filesystem acceptance checks on Windows, macOS and Linux, including Chinese names, ASCII aliases, deterministic preview, byte and newline preservation, no-overwrite behavior and applicable failure policies.
 - [x] Extend the existing CI check job to execute behavioral tests on all three OS families without adding release, deployment or scheduled workflows. Keep the existing audit gate and locked build policy.
 - [x] Preserve local-only operation: no template service account, download or script hook is required; included script files are ordinary output resources and never automatically executed.
 - [x] Recheck the full MVP acceptance catalog and all previous slice regressions, including zero-write errors and mixed cleanup results. Record environment-dependent exclusions honestly; tests must not silently pass unexercised platform behavior.
@@ -56,6 +56,14 @@ The table maps all A1–A84 cases to behavioral evidence. A platform-specific pa
 | A11, A19, A33, A51, A65, A73, A79 | `tests/generation.rs`, `tests/boundaries.rs`: real generation, repeat conflicts, relative paths, exact bytes, actual counts, source modes and output channels |
 | A15, A16, A17, A31, A34, A38, A40, A68, A69, A70, A71 | `src/template.rs` tests, `tests/variables.rs`: one-pass substitution, escapes, diagnostic positions, invalid expressions and path input restrictions |
 | A30, A37, A39, A43, A72 | `tests/variables.rs`: duplicate/unknown inputs, invalid variable/path names and final-name collisions |
-| A45, A46, A47, A48, A63, A64, A73, A75, A76, A77, A84 | `tests/boundaries.rs`, `tests/acceptance.rs`, plan/execution tests: overlap, symlinks, OS names, aliases and exclusive-create/conflict protection; Windows/Linux-specific execution still pending |
+| A45, A46, A47, A48, A63, A64, A73, A75, A76, A77, A84 | `tests/boundaries.rs`, `tests/acceptance.rs`, plan/execution tests: overlap, symlinks, OS names, aliases and exclusive-create/conflict protection; Windows/Linux-specific execution passed in CI (see completion evidence below) |
 | A21, A22, A23, A24, A25, A26, A27, A28, A29, A49, A50, A54, A81, A82, A83 | `src/execution.rs`, `src/execution/cleanup.rs`, `src/app.rs`, `src/terminal.rs` tests: real partial writes, actual records, all supplied choices, unknown/modified/replaced entries, mixed cleanup, EOF/errors, exit codes and diagnostic deduplication; Unix CLI resource-limit regression in `tests/generation.rs` |
-| A66 | Pending: Windows/Linux check-job runtime results; macOS suite passed |
+| A66 | Passed: Windows 63, macOS 70, Linux 71 tests; all check jobs and audit successful in [CI run 47983128429](https://github.com/Orangex-position0/saien/actions/runs/47983128429) |
+
+
+### 2026-12-08 — Cross-platform acceptance completed
+
+- Repository `Orangex-position0/saien` is connected and master was pushed. Added the previously untracked toolchain/format and project guidance files in `f33d906`, verified in an independent checkout.
+- The first CI run exposed Windows checkout CRLF versus rustfmt's Unix newline policy. Reproduced the failure with `core.autocrlf=true`; `6ecdd47` adds `*.rs text eol=lf` in `.gitattributes`. The same checkout then passed rustfmt, and the existing CI format gate remains the regression guard.
+- [CI run 47983128429](https://github.com/Orangex-position0/saien/actions/runs/47983128429) passed on commit `6ecdd47d5ef6c8096f5a447f915cfa306f7d7f64`: Windows 63/63 tests, macOS 70/70, Linux 71/71, zero skipped tests on each compiled platform suite. Format, warnings-denied Clippy, locked Nextest and locked release builds passed on all three systems; cargo audit passed independently.
+- Different totals reflect the documented platform-specific cfg tests. Windows reserved names/surrogates and Linux raw source-name behavior are now exercised. Previous pending statements above are historical; A66 and the final unchecked criterion are now satisfied. No release or deployment was created.

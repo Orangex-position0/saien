@@ -107,4 +107,4 @@ my-template/
 
 本地 CLI 验收覆盖模块和功能生成、中文名称、默认值和显式值、同事复制模板、引用路径、预览零写入和重复生成保护；通用回归还覆盖字节/换行、脚本不执行、ASCII/Unicode 冲突及失败策略。
 
-CI 的同一 check job 在 Windows、macOS、Linux 执行完整行为测试和 locked 构建，独立 audit gate 保留。当前本机 macOS 验证可执行，Windows/Linux 运行结果仍待 CI；配置矩阵不等于这些系统已通过。平台条件测试（Windows 非法名称和未配对代理项、Linux 非法原始字节源文件名、Unix 权限/文件大小限制等）只在对应系统运行，缺少符号链接权限时测试失败，不静默跳过。
+CI 的同一 check job 在 Windows、macOS、Linux 执行完整行为测试和 locked 构建，独立 audit gate 保留。[CI run 47983128429](https://github.com/Orangex-position0/saien/actions/runs/47983128429) 已在 Windows、macOS、Linux 分别通过 63、70、71 个测试，各系统的格式、Clippy 和 release 构建及独立 audit 均通过。平台条件测试（Windows 非法名称和未配对代理项、Linux 非法原始字节源文件名、Unix 权限/文件大小限制等）只在对应系统运行，缺少符号链接权限时测试失败，不静默跳过。

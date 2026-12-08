@@ -338,7 +338,7 @@ clap 自己产生的命令语法错误、帮助及版本信息优先沿用 clap 
 
 实现后按现有 Rust workflow 执行 `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings`、`cargo todo` 和 `cargo nextest run --locked`，在 Windows、macOS、Linux 验证核心生成、预览、冲突及失败处理场景。bootstrap 阶段尚无测试时采用 `--no-tests warn`；首批行为测试落地后，将 hooks 与 CI 同步收紧为无测试时报错。
 
-规划与文档检查不作为业务行为测试通过的证据。任务 01–06 已建立核心行为与 Ta 模板测试并在 macOS 运行；现有 check job 已配置 Windows、macOS、Linux 矩阵，Windows/Linux 运行证据尚未取得，不据此宣称跨平台验收完成。
+规划与文档检查不作为业务行为测试通过的证据。任务 01–06 已建立核心行为与 Ta 模板测试；Windows、macOS、Linux 的 check job 及独立 audit 已在 [CI run 47983128429](https://github.com/Orangex-position0/saien/actions/runs/47983128429) 通过。平台条件测试按对应系统执行，具体数量及环境限制见任务 06。
 
 ## 8. 实施前需补齐的技术契约
 
