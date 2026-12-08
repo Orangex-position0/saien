@@ -1,6 +1,6 @@
 # Releasing Saien
 
-Status: candidate tooling is implemented locally; a complete four-platform Actions run is still required. The selected first version is `v0.1.0-beta.1`; publication remains a separate step. This document does not mean a release or downloadable package already exists.
+Status: the initial four-platform candidate and uploaded-artifact readback passed for commit `9256e93`. Final publication documents require a fresh candidate from their exact commit. The selected first version is `v0.1.0-beta.1`; publication remains a separate step. This document does not mean a release or downloadable package already exists.
 
 ## First release scope
 

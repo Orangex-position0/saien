@@ -4,7 +4,38 @@ A cross-platform CLI for generating files and directories from customizable loca
 
 For developers and teams who repeatedly create the same project structure: define it once, supply values, preview the result, and generate new files. Templates can live alongside your project or be shared as folders.
 
-**Status:** preparing `0.1.0-beta.1`. Install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux.
+**Status:** beta (`0.1.0-beta.1`). See [Releases](https://github.com/Orangex-position0/saien/releases) for published builds, or install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux.
+
+## Install a binary
+
+For a published version, download the archive for your system and `sha256.sum` from the same GitHub release:
+
+| System | Archive |
+| --- | --- |
+| Windows x86_64 | `saien-x86_64-pc-windows-msvc.zip` |
+| Linux x86_64 (GNU/glibc) | `saien-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `saien-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `saien-x86_64-apple-darwin.tar.gz` |
+
+Compare the archive's SHA-256 with its matching line in `sha256.sum`. For example, use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux, or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell; replace `<archive>` with the downloaded filename.
+
+On macOS Apple Silicon:
+
+```sh
+tar -xzf saien-aarch64-apple-darwin.tar.gz
+./saien-aarch64-apple-darwin/saien --version
+```
+
+Use the matching archive and extracted directory name on Intel macOS or Linux. Unix archives contain one top-level directory. On Windows, the ZIP has files at its root:
+
+```powershell
+Expand-Archive .\saien-x86_64-pc-windows-msvc.zip -DestinationPath .\saien
+.\saien\saien.exe --version
+```
+
+Move `saien` (or `saien.exe`) to a directory on your `PATH` to use the commands below. Keep the extracted folder if you want its bundled templates and documentation; example paths are relative to that folder. Prebuilt binaries do not require Rust, Cargo, or Python.
+
+The beta binaries are unsigned, and the macOS binaries are not notarized. The Linux archive requires glibc; Alpine/musl is outside this release. Checksums detect changed downloads but do not replace verifying the download source.
 
 ## Install from source
 
