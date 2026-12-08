@@ -4,7 +4,7 @@ A cross-platform CLI for generating files and directories from customizable loca
 
 For developers and teams who repeatedly create the same project structure: define it once, supply values, preview the result, and generate new files. Templates can live alongside your project or be shared as folders.
 
-**Status:** MVP. Install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux.
+**Status:** preparing `0.1.0-beta.1`. Install from source with Cargo. [CI](https://github.com/Orangex-position0/saien/actions/workflows/ci.yml) checks Windows, macOS, and Linux.
 
 ## Install from source
 
@@ -131,6 +131,8 @@ cargo test --locked
 ```
 
 CI uses `cargo nextest run --locked` to run the behavior tests and also checks a locked release build and dependency audit.
+
+Candidate packaging is described in the [release guide](docs/releasing.md).
 
 Further documentation: [changelog](CHANGELOG.md), [product specification (Chinese)](docs/spec.md), and [architecture (Chinese)](docs/architecture.md).
 

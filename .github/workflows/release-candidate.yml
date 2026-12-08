@@ -1,0 +1,162 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-about@0.9.3
+      - run: cargo audit
+      - name: Generate dependency notices
+        run: cargo about generate --locked --fail about.hbs --output-file THIRD-PARTY-LICENSES.html
+      - run: python3 scripts/release-candidate.py notices
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-notices
+          path: THIRD-PARTY-LICENSES.html
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            os: windows-2022
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Install dist on Unix
+        if: runner.os != 'Windows'
+        run: curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
+      - name: Install dist on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: irm https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.ps1 | iex
+      - uses: Swatinem/rust-cache@v2
+      - run: python -m unittest discover -s scripts -p 'test_*.py'
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo nextest run --locked
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-notices
+          path: .
+      - name: Plan and build archive
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p target/distrib
+          dist plan --output-format=json > target/distrib/plan.json
+          cargo build --locked --profile dist --target="$TARGET"
+          dist build --artifacts=local --target="$TARGET" --output-format=json > dist-manifest.json
+          cp dist-manifest.json "target/distrib/$TARGET-dist-manifest.json"
+          git diff --exit-code -- Cargo.toml Cargo.lock
+      - name: Validate extracted package
+        env:
+          TARGET: ${{ matrix.target }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          python scripts/release-candidate.py local --target "$TARGET" --sha "$SOURCE_SHA"
+          cat "target/distrib/$TARGET-candidate.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            target/distrib/saien-*.tar.gz
+            target/distrib/saien-*.tar.gz.sha256
+            target/distrib/saien-*.zip
+            target/distrib/saien-*.zip.sha256
+            target/distrib/*-dist-manifest.json
+            target/distrib/*-candidate.json
+
+  collect:
+    needs: package
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dist
+        run: curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-notices
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: candidate-*
+          path: target/distrib
+          merge-multiple: true
+      - name: Verify complete candidate and build checksums
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: python scripts/release-candidate.py collect --sha "$SOURCE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            target/distrib/saien-*.tar.gz
+            target/distrib/saien-*.tar.gz.sha256
+            target/distrib/saien-*.zip
+            target/distrib/saien-*.zip.sha256
+            target/distrib/*-dist-manifest.json
+            target/distrib/*-candidate.json
+            target/distrib/candidate.json
+            target/distrib/sha256.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate-readback
+      - name: Verify uploaded bytes
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          READBACK: ${{ runner.temp }}/candidate-readback
+        run: python scripts/release-candidate.py verify --directory "$READBACK" --sha "$SOURCE_SHA"

@@ -1,8 +1,9 @@
 [package]
 name = "saien"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 license = "Apache-2.0"
+repository = "https://github.com/Orangex-position0/saien"
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
@@ -23,3 +24,6 @@ incremental = true
 lto = "off"
 debug = 1
 codegen-units = 16
+
+[profile.dist]
+inherits = "release"
